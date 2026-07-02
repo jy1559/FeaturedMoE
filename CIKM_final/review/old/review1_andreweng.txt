@@ -1,0 +1,66 @@
+Summary
+The paper proposes RouteRec, a sequential recommendation model that uses observed session behavior as the routing signal for a sparse Mixture-of-Experts (MoE) architecture. It constructs compact behavioral cues—Tempo, Focus, Memory, and Popularity—computed at macro (cross-session), mid (active-session), and micro (local recent) scopes, and employs a hierarchical sparse router that first selects a cue-family group and then experts within the group. Across six public datasets and nine baselines, RouteRec achieves the best overall average rank and provides additional analyses showing that behavior-guided routing drives behavior-aligned expert allocation beyond capacity effects.
+
+Strengths
+Technical novelty and innovation
+The central idea of using explicit, deterministic behavioral cues (Tempo/Focus/Memory/Popularity) as the routing criterion for MoE in session-aware sequential recommendation is original and well-motivated.
+The hierarchical routing design that first selects cue-family groups and then experts within each group adds a meaningful inductive bias and improves interpretability.
+The multi-scope routing (macro/mid/micro) integrates behavior at complementary temporal resolutions, which is a thoughtful design choice grounded in user behavior dynamics.
+The route consistency regularization (nearest-neighbor in cue space) and use of z-loss for router stabilization are practical training innovations that address common MoE brittleness without enforcing load balancing.
+Experimental rigor and validation
+A broad evaluation over six datasets (covering diverse domains and behavioral profiles) with nine competitive baselines and repeated seeds is provided under a shared protocol.
+Ablations are extensive: routing-source variants, capacity-matched comparisons (vs. SASRec-wide and hidden-state MoE), scope counts, routing organization (hierarchical vs. flat; sparse vs. dense), removal of core stages, and auxiliary loss sensitivities.
+Behavioral sanity checks are compelling: route mass aligns with behaviorally extreme slices; inference-time cue perturbations (including “role swap” across cue families) materially degrade performance, supporting the causal use of cues.
+Capacity-control experiments directly address confounds from parameter count and expert structure.
+Clarity of presentation
+The paper clearly states the routing question and motivates why observed behavior is a suitable criterion; figures reinforce the intuition and illustrate cue diversity and routing effects.
+The system design (cue construction, multi-scope placement, hierarchical sparse router) is explained cohesively with a clear end-to-end story.
+The experimental protocol, search spaces, and capacity budgets are documented, aiding reproducibility.
+Significance of contributions
+The work offers a principled and practical way to bring conditional computation to session-aware recommendation when no explicit task/domain labels exist.
+The cue-based routing yields accuracy gains and interpretability benefits (behavior-aware expert usage) that can inform future MoE designs in recommendation and beyond.
+The methodology is likely reusable as a plug-in routing principle for other backbones and could stimulate broader research into behavior-driven conditional computation.
+Weaknesses
+Technical limitations or concerns
+Reliance on item-group labels for Focus cues may limit portability to domains without such metadata; the zero-fill fallback is reasonable but could make behavior-family grouping less informative in some datasets.
+Not enforcing any load-balancing may be problematic in distributed or production settings due to expert underutilization/stragglers; while this choice is justified for accuracy, practical system implications are not explored.
+The router’s exact formulation (e.g., logits computation for group/expert and combination with hidden states in the “full” variant) is partially elided in the extracted text, which could matter for precise reproducibility.
+Experimental gaps or methodological issues
+No runtime/latency or throughput measurements are reported; MoE routing across three scopes and position-wise micro routing can introduce overhead that is relevant to deployment.
+Baselines omit some strong recent architectures (e.g., state-space models such as SIGMA or other modern efficient Transformers) and simple-but-strong non-neural or heuristic probes (e.g., transition-graph heuristics, session-KNN), which would help contextualize gains on potentially shortcut-prone datasets.
+Statistical significance tests are not reported; although averages over three seeds are given, confidence intervals or tests would strengthen support for claims, especially on datasets where gains are small.
+Clarity or presentation issues
+Some mathematical details (e.g., the exact router equations) appear truncated due to extraction; ensuring these are fully specified is important for clarity and reproduction.
+The construction and normalization of some cues (e.g., log transforms, standardization across datasets) are summarized but detailed formulae are deferred to Appendix; a brief main-text exemplification would help readers.
+Missing related work or comparisons
+The paper does not discuss recent general MoE routing advances (e.g., low-rank/lipschitz-controlled routing, grouped-expert designs for balance), which could inform or contrast with the hierarchical family-group router.
+Prior session-aware baselines like SR-GNN or repeat-aware models (e.g., RepeatNet) are referenced but not compared; while older, they represent important lines of work relevant to the Memory/Focus behaviors.
+Detailed Comments
+Technical soundness evaluation
+The behavior-as-routing-signal hypothesis is sound and addresses a real gap in session-aware recommendation where task/domain labels are absent.
+The hierarchical sparse router aligns inductive bias (behavior families) with expert allocation and is supported by the route-profile analyses and cue perturbation experiments.
+The choice to avoid load balancing is coherent with the stated goal of behavior-dependent concentration; the auxiliary losses (consistency and z-loss) are appropriate for stability.
+Potential sensitivity to batch size in the route-consistency term (nearest neighbor in batch) could be discussed; a memory bank or momentum encoder might further stabilize cue-space neighborhoods.
+Experimental evaluation assessment
+The six datasets are diverse, and the average-rank improvements are compelling, with strongest gains on LastFM and consistent improvements on KuaiRec and Foursquare.
+Capacity-matched controls are thoughtfully designed and indicate that improvements are not merely due to larger active parameter budgets or the presence of experts.
+The cue ablations (zero, shuffle, permute, role-swap) are a strong empirical validation that the semantics and family structure of cues matter at inference.
+Additional reporting on computational costs (training time, inference latency, memory) and expert utilization distributions would strengthen the practicality argument.
+Comparison with related work (using the summaries provided)
+Compared to FAME (facet-aware MoE within attention heads), RouteRec’s novelty is in routing via explicit behavior cues and across multiple scopes, yielding interpretability and a general routing pathway independent of representation internals; however, a direct empirical comparison to FAME is provided and favorable on average-rank, which is commendable.
+Recent MoE routing innovations (e.g., L2R with low-rank routing space and saturated scoring; MoGE with grouped experts for balanced load) offer alternative stability/balance solutions; RouteRec’s hierarchy is conceptually related to grouped experts but focuses on semantically grounded groups (behavior families) rather than system balance—discussing these differences would situate the work more fully within modern MoE design space.
+The TGH audit suggests some public SR benchmarks admit shortcut solutions; including simple graph/nearest-neighbor probes would help ensure RouteRec’s gains hold beyond low-branching or feature-smooth regimes.
+SEG-MoE shows that content-aware routing granularity (segments) helps in time series; analogously, RouteRec’s micro scope serves a similar local-inductive role, which the authors validate in ablations.
+Discussion of broader impact and significance
+The proposed routing criterion provides a replicable, domain-agnostic way to leverage behavioral evidence for conditional computation, potentially benefiting large-scale recommender systems seeking interpretable specialization.
+The modular cue bank encourages future extension with domain-specific signals (e.g., geo-temporal POI context, price sensitivity, recency biases), offering a promising research direction.
+Practical deployment considerations (throughput under sparse routing, fairness of expert utilization, robustness to metadata sparsity) merit further study but do not detract from the conceptual contribution.
+Questions for Authors
+How sensitive is RouteRec to batch size in the route-consistency loss (nearest neighbor in cue space)? Have you explored a memory bank or cross-batch matching to stabilize the consistency signal?
+Can you report training/inference time and memory overheads versus SASRec and SASRec-wide, as well as expert utilization histograms (e.g., top-1 frequency per expert) to assess collapse/imbalance?
+How does RouteRec perform when Focus cues are unavailable or severely noisy (e.g., no category/artist)? Beyond zero-filling, have you tried learned proxies (e.g., clustering item embeddings) to recover focus signals?
+Could you clarify the exact router parameterization (equations for group and expert logits and how hidden states are optionally incorporated) and whether the same router is shared across scopes or separately parameterized?
+Have you evaluated against simple non-neural or graph-based probes (e.g., session-KNN, transition-graph heuristics) to rule out shortcut exploitation on datasets like Beauty or ML-1M?
+How robust are the results to different inactivity thresholds for sessionization and to alternative temporal splits (e.g., stricter chronological or user-wise splits), given recent findings on offline evaluation biases?
+Overall Assessment
+This paper presents a compelling and well-executed approach to conditional computation in session-aware sequential recommendation by using observed behavior as the routing signal for an MoE backbone. The hierarchical, behavior-family–grouped router and multi-scope cue design are both novel and interpretable. The empirical evaluation is broad and carefully controlled, with multiple ablations and capacity-matched comparisons that substantiate the central claims and provide useful insights into when and why the method helps. Some aspects could be strengthened—particularly system-level efficiency analysis, inclusion of simple heuristic baselines, and discussion of recent MoE routing literature—yet these do not undermine the core contribution. Overall, the work is of high quality, addresses an important question, and would be valuable to the CIKM community. I recommend acceptance.

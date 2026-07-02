@@ -1,0 +1,773 @@
+\documentclass[sigconf,review,anonymous]{acmart}
+
+\AtBeginDocument{%
+  \providecommand\BibTeX{{%
+    Bib\TeX}}}
+
+% CIKM 2026 submission mode (anonymous review).
+% For camera-ready, switch documentclass to [sigconf] and replace rights metadata
+% below with the exact values from ACM rights management.
+\setcopyright{none}
+\acmConference[CIKM '26]{35th ACM International Conference on Information and Knowledge Management}{November 9--11, 2026}{Rome, Italy}
+\acmBooktitle{Proceedings of the 35th ACM International Conference on Information and Knowledge Management (CIKM '26), November 9--11, 2026, Rome, Italy}
+\acmDOI{}
+\acmISBN{}
+
+\usepackage{array}
+\usepackage{dblfloatfix}
+\usepackage{float}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{placeins}
+\usepackage{subcaption}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\graphicspath{{./}{figures/}{writing/260513_CIKM_start/}{writing/260513_CIKM_start/figures/}}
+
+\microtypesetup{expansion=false}
+\raggedbottom
+\setlength{\emergencystretch}{2em}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{2}
+\setcounter{totalnumber}{5}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+
+\newcolumntype{Y}{>{\centering\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\definecolor{routerecgray}{RGB}{242,242,242}
+\pagecolor{white}
+\newcommand{\tblbest}[1]{\textbf{#1}}
+\newcommand{\tblsecond}[1]{\underline{#1}}
+\newcommand{\placeholderpanel}[1]{\fbox{\rule{0pt}{#1}\rule{0.92\linewidth}{0pt}}}
+\newcommand{\draftpanel}[2]{%
+  \fbox{%
+    \begin{minipage}[c][#1][c]{0.94\linewidth}
+      \centering\footnotesize #2
+    \end{minipage}}}
+
+% New figure infrastructure
+\providecommand{\NewFigRoot}{new_figures_gen/}
+\providecommand{\NewFig}[2][]{\includegraphics[#1]{\NewFigRoot#2}}
+\providecommand{\PLACEHOLDER}[1]{\textbf{[#1]}}
+
+\begin{document}
+
+\title[RouteRec for Sequential Recommendation]{RouteRec: Behavior-Guided Sparse Routing for Sequential Recommendation}
+
+\author{First Author}
+\affiliation{%
+  \institution{KAIST}
+  \department{Kim Jaechul Graduate School of AI}
+  \city{Daejeon}
+  \country{Republic of Korea}}
+\email{first.author@kaist.ac.kr}
+
+\author{Second Author}
+\affiliation{%
+  \institution{KAIST}
+  \department{Kim Jaechul Graduate School of AI}
+  \city{Daejeon}
+  \country{Republic of Korea}}
+\email{second.author@kaist.ac.kr}
+
+\renewcommand{\shortauthors}{Author et al.}
+
+\begin{abstract}
+Sequential recommendation models have improved by learning stronger representations from sessionized interaction histories. However, these hidden states are typically transformed by the same parameterized blocks, so behavioral differences affect the computation only implicitly through the representation.
+Mixture of Experts (MoE) opens a different design choice: once conditional computation is available, what should define expert allocation in session-aware sequential recommendation?
+We answer this routing-design question with RouteRec, a behavior-guided MoE framework.
+RouteRec summarizes recurring interaction patterns as lightweight behavioral cues and uses them through coarse-to-fine multi-scope routing and hierarchical sparse expert allocation.
+The auxiliary routing path stays separate from the sequential backbone, so expert allocation can use behavioral cues directly rather than relying only on representations learned for next-item prediction.
+Experiments on six public datasets show that RouteRec achieves the best overall Avg. Rank of 1.63, compared to 3.87 for the next-best baseline.
+Our code is available at \url{https://anonymous.4open.science/r/RouteRec}.
+
+% We argue that raw interaction logs reveal recurring behavioral axes that create behavioral routing demand. Across datasets, sessionized inputs differ recurrently in tempo, transition ambiguity, memory regime, and popularity regime. \textbf{RouteRec} operationalizes these recurring behavioral axes as lightweight behavioral cues on a routing control path that stays separate from the sequential backbone. The router then performs hierarchical sparse expert allocation across macro, mid, and micro temporal scopes.
+
+% Under a shared sessionized temporal protocol across six public datasets, RouteRec achieves the best overall Avg.~Rank (1.67 vs.\ 3.56 for the next-best baseline). The pattern also matches the proposed motivation: the gain is largest where local branching and memory variability are strong and where repeated-session context is sufficiently available, and it narrows where routing headroom is limited. Anonymous code: \url{https://anonymous.4open.science/r/RouteRec/}.
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+ <concept>
+  <concept_id>10002951.10003317.10003347.10003350</concept_id>
+  <concept_desc>Information systems~Recommender systems</concept_desc>
+  <concept_significance>500</concept_significance>
+ </concept>
+</ccs2012>
+\end{CCSXML}
+
+\ccsdesc[500]{Information systems~Recommender systems}
+
+\keywords{Sequential recommendation, sparse routing, conditional computation, behavioral cues, mixture of experts}
+
+\maketitle
+
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure}[!t]
+  \centering
+  \NewFig[width=\columnwidth]{figure1_different_user.pdf}
+  \caption{Problem framing. Once MoE-based conditional computation is available, the key question is what information from interaction history should make one session take a different computation path from another.}
+  \Description{A problem-framing figure for session-aware sequential recommendation. The figure asks what information from interaction history should make one session take a different computation path from another once MoE-based conditional computation is available.}
+  \label{fig:intro-behavioral-features}
+\end{figure}
+
+Sequential recommendation predicts the next item from ordered user interactions \cite{wang2019seqsurvey}. When interaction histories are organized into sessions, the prediction for an active session can use both the interactions already observed in that session and the user’s past sessions. Prior work has mainly improved how user histories are represented, from short-range transition models \cite{rendle2010fpmc} and recurrent sequence models \cite{hidasi2016gru4rec} to self-attentive backbones \cite{kang2018sasrec}, time-aware variants \cite{li2020tisasrec}, and contrastive learning objectives \cite{qiu2022duorec}. These models are strong, and they produce different hidden states for different sessions. However, those states are still transformed by the same parameterized blocks, so behavioral differences affect computation only indirectly through the learned representation.
+
+This shared computation leaves open whether every session should be processed in the same way. In sequential recommendation, active sessions can differ in short-term intent and transition patterns, and these differences can change which evidence is most useful for next-item prediction. Shared-path models can encode such differences in hidden states, but they do not explicitly choose different transformation paths for different interaction patterns. Allowing the model to choose among specialized computation paths may provide a more direct way to emphasize evidence that is useful under different behavioral conditions.
+
+Mixture of Experts (MoE) provides a mechanism for this kind of specialization. In MoE, routing selects a small subset of specialized experts for each input \cite{jacobs1991adaptive}. This is conditional computation: the model activates only a data-dependent subset of its capacity per input. Once conditional computation is available, expert allocation becomes a key design question.
+
+Prior MoE work shows that performance depends not only on adding experts, but also on how inputs are allocated to experts \cite{fedus2022switch}. To make this allocation meaningful, many MoE designs provide the router with information that separates one type of input from another. For example, in multi-task recommendation, tasks can require different prediction patterns, so routing lets each task use a different computation path \cite{ma2018mmoe}. Dataset-aware MoE similarly uses dataset source to guide inputs toward dataset-matched experts \cite{jain2023damex}. This analogy leads to a routing question for session-aware recommendation: when MoE-based conditional computation is available, what information from the sessionized interaction history should guide the computation path for each active session? Figure~\ref{fig:intro-behavioral-features} illustrates this routing-design question.
+
+The sessionized interaction history contains more than item IDs. It also provides evidence about user behavior, such as how interests concentrate, shift, repeat, or vary in head-tail preference. For example, category information can indicate whether interactions remain within a small set of categories or move across many categories. Item popularity can indicate whether interactions concentrate on popular head items or less frequent tail items. We use compact summaries of these interaction patterns as \emph{behavioral cues} for routing. Even within the same dataset, users and sessions can differ widely in these summaries, as shown in Figure~\ref{fig:dataset-stat-evidence}. Because the router reads these cues directly, expert allocation can reflect interaction patterns from the sessionized interaction history as well as the learned sequence representation.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\columnwidth}
+    \centering
+    \NewFig[width=\linewidth]{fig2_intro_dataset_scatter_tempo_selected4.pdf}
+    \caption{Interaction tempo}
+    \label{fig:dataset-stat-evidence-tempo}
+  \end{subfigure}%
+  \hfill
+  \begin{subfigure}[t]{0.48\columnwidth}
+    \centering
+    \NewFig[width=\linewidth]{fig2_intro_dataset_scatter_carryover_selected4.pdf}
+    \caption{Carryover and movement}
+    \label{fig:dataset-stat-evidence-carryover}
+  \end{subfigure}
+  \caption{Variation in behavioral cues across datasets. Each panel shows that users and sessions can differ widely in compact summaries computed from sessionized interaction histories; diamonds mark dataset medians.}
+  \Description{Two subfigures: (a) interaction tempo (median gap vs. gap variability), (b) carryover and movement (prev-session gap vs. category switch rate). Colored point clouds represent KuaiRec, Foursquare, LastFM, and Retail Rocket.}
+  \label{fig:dataset-stat-evidence}
+\end{figure}
+
+\textbf{RouteRec} is a behavior-guided MoE model for session-aware sequential recommendation. It derives behavioral cues from sessionized interaction history to capture time intervals between interactions, category focus, repetition of earlier choices, and head-tail preference. RouteRec uses an auxiliary routing path for expert allocation: the sequential backbone represents the item sequence, while the router reads behavioral cues. RouteRec computes the cues over different observation ranges, from cross-session history to the active session and recent active-session interactions. In this way, expert allocation depends not only on which items appear in the sequence, but also on interaction patterns observed across the active session and recent history.
+
+We evaluate RouteRec against nine strong baselines on six public datasets. RouteRec achieves the best overall average rank across datasets and metrics. The gains are largest on KuaiRec, LastFM, and Retail Rocket. This pattern is consistent with the motivation that behavior-guided routing is most useful when observed user behavior provides meaningful evidence for choosing computation paths.
+
+Our main contributions are as follows:
+\begin{itemize}
+    \item We frame expert allocation in session-aware sequential recommendation as a routing-design question: what information should determine the computation path for a session?
+    \item We introduce behavior-guided routing from sessionized interaction history, using behavioral cues through an auxiliary routing path separated from the sequential backbone.
+    \item We propose \textbf{RouteRec}, which combines cues from the active session and recent interaction history so different interaction patterns can guide different computation paths.
+    \item Across six public datasets and nine strong baselines, RouteRec achieves the best overall Avg.~Rank, reducing Avg.~Rank from 3.87 for the next-best baseline to 1.63.
+\end{itemize}
+
+Our code and datasets are available at \url{https://anonymous.4open.science/r/RouteRec}.
+
+\section{Problem Definition and Related Work}
+\label{sec:related}
+
+\subsection{Problem Definition}
+
+We study session-aware sequential recommendation over sessionized interaction histories.
+For each user, let $\mathcal{S}_u=[s_1,\dots,s_M]$ be the chronologically ordered sequence of sessions, where each session $s_m=[x_{m,1},\dots,x_{m,L_m}]$ contains items interacted with during one continuous activity window. The task is next-item prediction: given items $x_{m,1:t}$ in the active session and past sessions $[s_1,\dots,s_{m-1}]$, predict the next item $x_{m,t+1}$.
+
+Each interaction $x_{m,t}$ carries an item identity $i_{m,t}$ and a timestamp $\tau_{m,t}$. Items may also carry a coarse grouping label $c(i)$ such as category, genre, or artist. We compute corpus-level popularity statistics $\pi(i)$ from training data. RouteRec uses this information to compute behavioral cues.
+
+\subsection{Sequential Recommendation}
+
+Early sequential recommendation models used Markov chains~\cite{rendle2010fpmc}, recurrent networks~\cite{hidasi2016gru4rec}, and convolutional architectures~\cite{tang2018caser} to capture transition patterns. Attention-based and graph-based models such as NARM~\cite{li2017narm}, STAMP~\cite{liu2018stamp}, and SR-GNN~\cite{wu2019srgnn} improved intent modeling within sessions. Self-attentive backbones, starting with SASRec~\cite{kang2018sasrec} and BERT4Rec~\cite{sun2019bert4rec}, became widely used foundations for sequential recommendation. Subsequent work further improved sequence modeling with contrastive objectives ~\cite{qiu2022duorec}, frequency-aware encoding~\cite{du2023fearec}, and state-space architectures~\cite{liu2025sigma}. Side-information models such as FDSA~\cite{zhang2019fdsa} and DIF-SR~\cite{xie2022difsr} incorporate item attributes or timestamps into the encoded representation.
+
+These models can encode behavioral differences in their hidden representations, but the resulting states are still transformed by shared parameterized blocks. Our work asks whether sessions with different interaction patterns can benefit from different computation paths.
+
+\subsection{MoE in Recommendation}
+
+MoE-based recommendation models usually assign experts using information that is already explicit in the task or model design. M3SRec uses expert mixtures for multimodal sequential recommendation~\cite{bian2023m3srec}. HM4SR uses hierarchical experts for time-related patterns in short-video recommendation~\cite{zhang2025hm4sr}. FAME uses expert mixtures to model facet-aware preferences ~\cite{liu2025fame}. These works show that expert-based designs can help when expert allocation follows a clear criterion. In these models, the criterion is supplied by the task or architecture: modality in multimodal recommendation, temporal modules in short-video recommendation, or preference facets in facet-based recommendation.
+
+RouteRec instead uses interaction patterns recorded in sessionized interaction history as the basis for expert allocation.
+
+\subsection{MoE Routing Design}
+
+More broadly, MoE routing often relies on only hidden-state or type-level signals that indicate which expert path should be used. In multi-task recommendation, MMoE~\cite{ma2018mmoe} and PLE~\cite{tang2020ple} use task-specific gating to route examples through shared and task-related experts. PEPNet~\cite{chang2023pepnet} uses personalized priors. Outside recommendation, DAMEX~\cite{jain2023damex} routes by dataset source in visual understanding, and LR-MoE~\cite{wang2023lrmoe} routes by language in speech recognition. In these settings, the model has access to an explicit label or prior, such as task, dataset, or language, that can be used for expert allocation.
+
+Unlike multi-task or multi-domain settings, session-aware sequential recommendation usually does not provide a predefined task, domain, or language label that can directly index the appropriate expert path. Instead, useful routing information is often reflected in interaction patterns across the active session and the user’s past sessions. RouteRec therefore computes behavioral cues from those interaction patterns and uses them for expert allocation, rather than relying on task or domain metadata.
+
+% \section{Problem and Design Challenges}
+
+% \label{sec:problem}
+
+% \subsection{Problem Definition}
+
+% We consider session-aware sequential recommendation as the target problem of this work.
+% For each user, let $\mathcal{S}_u=[s_1,\dots,s_M]$ denote the chronologically ordered sequence of sessions, where each session $s_m=[x_{m,1},\dots,x_{m,L_m}]$ contains items interacted with during one continuous activity window. The task is \emph{next-item prediction}: given the $t$ items $x_{m,1:t}$ in the active session and the user's past sessions $[s_1,\dots,s_{m-1}]$, we predict the next item $x_{m,t+1}$.
+
+% Each interaction $x_{m,t}$ is associated with an item identity $i_{m,t}$ and a timestamp $\tau_{m,t}$. In addition, each item $i$ may have a coarse grouping label $c(i)$, such as category, genre, or artist, depending on the dataset.
+% We also compute corpus-level popularity statistics $\pi(i)$ from the training set, where $\pi(i)$ denotes the frequency or relative popularity of item $i$ in the observed training data.
+% % Corpus-level popularity statistics can also be derived from the training data, e.g., how many an item has appeared in the training data.
+% We use these observed fields as auxiliary signals for routing.
+
+\begin{figure*}[!t]
+  \centering
+  \NewFig[width=0.95\textwidth]{figure2_overall_arch_simple.pdf}
+  \caption{RouteRec overview. \textit{Left}: item identities, timestamps, grouping labels, and popularity statistics are summarized into four cue families under three routing scopes. \textit{Center}: each scope is instantiated by its own observation window and applied at a corresponding routing point between self-attention blocks, so that slower cross-session evidence and faster local evidence act at different points. \textit{Right}: hierarchical sparse expert allocation first selects the most relevant expert groups associated with cue families and then selects experts within those families to form the active computation path.}
+  \Description{A three-panel architecture figure of RouteRec. Left panel shows cue extraction from item identities, timestamps, grouping labels, and popularity statistics into cue vectors organized by four cue families. Center panel shows the sequential backbone applying macro, mid, and micro routing by scope order. Right panel shows the hierarchical sparse router with a family-level router and within-group router producing a weighted expert mixture.}
+  \label{fig:framework}
+\end{figure*}
+
+% \subsection{Design Challenges}
+
+% If different sessions should follow different computation paths based on their behavioral characteristics, three design challenges must be addressed when designing a method.
+% The model must identify useful behavioral signals, use them at the right temporal range, and convert them into clearly differentiated expert routes.
+
+% \paragraph{C1. Cue portability versus informativeness.}
+% Routing needs cues that can be used across datasets, but these cues must still be strong enough to separate different session behaviors.
+
+% \paragraph{C2. Temporal scope of behavioral evidence.}
+% Different behavioral signals become useful at different time ranges. Routing should reflect this, rather than mixing all evidence in one temporal scope.
+
+% \paragraph{C3. Route commitment versus coverage.}
+% Routing should make meaningfully different expert choices across sessions, while still covering the range of behaviors seen in practice.
+
+
+\section{Proposed Method}
+\label{sec:method}
+
+We propose RouteRec, a behavior-guided MoE framework for session-aware sequential recommendation. RouteRec summarizes interaction patterns from sessionized interaction history as behavioral cues. The routing control path uses these cues to guide expert allocation while the SASRec sequential backbone models the item sequence.
+We first present the main design ideas and architecture in Sec.~\ref{sec:routerec-overview}, and then describe each component in the following subsections.
+
+\subsection{Main Ideas and Architecture}
+\label{sec:routerec-overview}
+
+RouteRec has three main ideas: constructing behavioral cues, computing those cues over different observation ranges, and structuring expert allocation.
+
+\paragraph{Idea 1: Behavioral Cue Construction.}
+Rather than relying only on hidden-state routing, RouteRec constructs behavioral cues directly from sessionized interaction history. These cues summarize interaction patterns such as pace, item-group concentration, repetition, and head-tail preference. Section~\ref{sec:feature-construction} organizes these cues into four cue families.
+
+\paragraph{Idea 2: Coarse-to-Fine Multi-Scope Routing.}
+Different parts of the sessionized interaction history reveal different interaction patterns. RouteRec therefore computes behavioral cues over three observation ranges: cross-session history, the active session, and a short recent window of active-session interactions before the prediction point. These ranges define the macro, mid, and micro routing scopes. RouteRec applies these scopes in a coarse-to-fine order in the sequential backbone. Section~\ref{sec:multi-stage-routing} gives the detailed scope definitions and placement.
+
+\paragraph{Idea 3: Hierarchical Sparse Expert Allocation.}
+Behavioral cues are most useful for routing when they lead to distinct computation paths. RouteRec therefore uses hierarchical sparse expert allocation, organizing experts into groups associated with cue families and activating only a small expert subset for each input.
+Section~\ref{sec:hierarchical-routing} describes this routing structure in detail.
+
+\paragraph{Overall architecture.}
+
+We use SASRec~\cite{kang2018sasrec} as the sequential backbone. RouteRec keeps the SASRec self-attention blocks and replaces the feed-forward transformations with routed expert transformations. For layer $\ell$, self-attention first produces contextualized hidden states:
+\[
+\widetilde{\mathbf{H}}^{(\ell)} = \mathrm{AttnBlock}\!\left(\mathbf{H}^{(\ell-1)}\right).
+\]
+For routing scope $s$, the router reads the corresponding cue vector and produces a routing distribution over experts:
+\[
+\boldsymbol{\pi}^{(s)} = \mathrm{Router}^{(s)}\!\left(\mathbf{f}^{(s)}\right).
+\]
+The selected experts then transform the hidden states:
+\[
+\mathbf{H}^{(\ell)} = \sum_{e=1}^{E} \pi^{(s)}_e \, \mathrm{Expert}^{(s)}_e\!\left(\widetilde{\mathbf{H}}^{(\ell)}\right).
+\]
+
+Figure~\ref{fig:framework} summarizes the overall architecture of RouteRec.
+
+\subsection{Behavioral Cue Construction}
+\label{sec:feature-construction}
+
+Sessionized interaction history exposes interaction patterns, including differences in pace, focus, repetition, and head-tail tendency. RouteRec summarizes these patterns as compact behavioral cues and uses them as routing signals for expert allocation.
+
+RouteRec organizes the cue bank into four cue families. Tempo uses timestamps and session boundaries to summarize pace and interval dynamics, following time-aware sequential recommendation~\cite{li2020tisasrec}. Focus uses available item grouping labels, such as category, artist, or genre, to summarize item-group concentration and switching, a pattern related to session intent modeling and feature-aware sequential recommendation~\cite{li2017narm,liu2018stamp,wu2019srgnn,xie2022difsr,zhang2019fdsa}. Memory uses item identities to summarize repetition within the active session and carryover across sessions, following memory-priority and repeat-aware session recommendation~\cite{liu2018stamp,ren2019repeatnet}. Popularity uses item popularity computed only from the training data to summarize popularity level and head-tail tendency, a factor commonly studied in popularity-bias and long-tail recommendation~\cite{klimashevskaia2024popularitybias}.
+
+Within each family, RouteRec computes compact scalar summaries and combines them into a cue vector for the routing control path. These summaries are deterministic, available before prediction, and based on information already present in the sessionized interaction history or training data. The same four cue families are reused across routing scopes, but each scope instantiates them with scalar cues that match its observation window. Section~\ref{sec:multi-stage-routing} describes these ranges and their placement in the sequential backbone. The left panel of Figure~\ref{fig:framework} summarizes this cue extraction process.
+
+\begin{table*}[t]
+    \centering
+    \caption{Representative cue families across routing scopes.}
+    \label{tab:cue-summary}
+    \small
+    \setlength{\tabcolsep}{7pt}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Family} & \textbf{Macro examples} & \textbf{Mid examples} & \textbf{Micro examples} \\
+        \midrule
+        Tempo   & session gaps, pace trend         & interval mean/std               & last gap, local pace shift \\
+        Focus   & theme consistency                & category concentration, switching & local switch, suffix focus \\
+        Memory  & repetition, carryover            & repeat rate, novelty            & recent reuse, longest run \\
+        Popularity tendency              & popularity level, drift         & last-item popularity, local spread \\
+        \bottomrule
+    \end{tabular}
+\end{table*}
+
+\subsection{Coarse-to-Fine Multi-Scope Routing}
+\label{sec:multi-stage-routing}
+
+Behavioral cues summarize interaction patterns, but their meaning also depends on where they are computed. Earlier sessions can reveal broad cross-session tendencies, while the most recent active-session interactions before the prediction point can reveal a more local interaction state. RouteRec therefore uses multiple observation ranges rather than a single fixed window.
+
+RouteRec defines three routing scopes by their observation windows. The macro scope uses cross-session history and summarizes broad tendencies across earlier sessions. The mid scope focuses on the active session, where interaction patterns develop within the current context. The micro scope reads the most recent active-session interactions before the prediction point and captures immediate local transitions. Across these scopes, RouteRec keeps the same four cue families but instantiates them with compact scalar cues suited to each observation window.
+
+This produces a coarse-to-fine structure. Broader tendencies inform earlier routing decisions, and finer local patterns affect later ones. This ordering lets the computation path first reflect cross-session evidence, then adapt to the active session, and finally respond to local behavior near the prediction point.
+
+For routing scope $s$, the corresponding interaction window $\mathcal{R}^{(s)}_t$ is summarized into a cue vector:
+\[
+\mathbf{f}^{(s)}_t = \mathcal{A}\!\left(\mathcal{R}^{(s)}_t\right),
+\]
+where $\mathcal{A}$ denotes the deterministic cue aggregation function.
+
+RouteRec places these routing scopes at coarse-to-fine points in the sequential backbone:
+\[
+\text{self-attn} \rightarrow \text{macro} \rightarrow \text{mid} \rightarrow \text{self-attn} \rightarrow \text{micro}.
+\]
+
+A fully separated layout could insert a self-attention block before each routing scope, but RouteRec uses a compact macro--mid pair because both scopes produce sequence-wise routes from broad behavioral evidence. This reduces extra depth while allowing macro routing to reflect cross-session history and mid routing to refine the path with active-session evidence. Micro routing is placed after the next self-attention block because it can vary by prediction position and uses more locally updated hidden states. Full formulations are in Appendix~\ref{app:method-details}.
+
+\subsection{Hierarchical Sparse Expert Allocation}
+\label{sec:hierarchical-routing}
+
+If expert weights are broadly distributed, the difference between computation paths can become blurred. A repeat-heavy session and a fast-exploratory session may then activate nearly the same expert mixture, making the routed transformation behave close to a shared transformation.
+
+RouteRec addresses this with sparse route selection. The $E$ experts are organized into $G$ expert groups of $C$ experts ($E = GC$), where each group is associated with one cue family. The router first selects relevant expert groups and then selects experts within those groups. Hard top-$k$ selection at both levels keeps activation concentrated on a small behavior-dependent expert subset.
+
+\paragraph{Router formulation.}
+Given cue vector $\mathbf{f}^{(s)}_t$, the router produces a two-level routing distribution:
+\[
+\pi^{(s)}_{t,g,c} = p^{(s)}_{t,g}\, r^{(s)}_{t,g,c},
+\]
+where $p^{(s)}_{t,g}$ is the group weight and $r^{(s)}_{t,g,c}$ is the within-group expert weight. The router first identifies the relevant expert groups for the current input, then selects experts within those groups.
+
+\paragraph{Sparse selection.}
+RouteRec applies hard top-$k$ selection at both the group and expert levels. Unselected groups and experts receive zero weight, and the surviving weights are renormalized. This hierarchical sparse allocation encourages different cue profiles to activate structurally different computation paths.
+
+\subsection{Training Objective}
+\label{sec:training-objective}
+
+RouteRec is trained end-to-end with the next-item prediction loss and two routing regularizers. The regularizers stabilize the cue-to-route mapping and routing logits, without forcing balanced expert usage.
+
+\paragraph{Prediction loss.}
+The main objective is standard next-item cross-entropy. Let $\mathbf{z} \in \mathbb{R}^{|\mathcal{I}|}$ be the logit vector and $y$ the target item:
+\begin{equation}
+\mathcal{L}_{\mathrm{CE}} = -\log \frac{\exp(z_y)}{\sum_{j \in \mathcal{I}}\exp(z_j)}.
+\end{equation}
+
+\paragraph{Route consistency.}
+The prediction loss supervises the final item scores, but it does not directly constrain how behavioral cues are mapped to routes. As a result, samples with similar cue profiles may be assigned to inconsistent routes, making the routing function noisy. To stabilize this mapping, we encourage nearest-neighbor samples in cue space to produce similar routing distributions. For scope $s$ and sample $i$, let $\bar{\mathbf{f}}^{(s)}_i$ and $\bar{\boldsymbol{\pi}}^{(s)}_i$ denote the cue vector and routing distribution averaged over valid positions in the session, respectively. For each scope, we form a pair set $\mathcal{P}_s$ by matching each sample with its nearest neighbor in cue space. The loss penalizes Jensen-Shannon divergence within each pair:
+\[
+\mathcal{L}_{\mathrm{cons}}
+= \frac{1}{|\mathcal{T}|} \sum_{s \in \mathcal{T}} \frac{1}{|\mathcal{P}_s|}
+\sum_{(i,j)\in \mathcal{P}_s}
+\mathrm{JSD}\!\left(\bar{\boldsymbol{\pi}}^{(s)}_i,\,\bar{\boldsymbol{\pi}}^{(s)}_j\right),
+\]
+where $\mathcal{T}$ denotes the set of routing scopes.
+
+\paragraph{Routing logit stabilization.}
+Sparse routing concentrates activation on a small expert subset, but the router can become overly confident when the pre-softmax logits grow too large. In that case, the relative weights among selected experts become less responsive to meaningful cue variations, and training can become brittle. We use z-loss~\cite{zoph2022stmoe} to control the scale of the routing logits:
+\[
+\mathcal{L}_{z}
+= \frac{1}{|\mathcal{T}|} \sum_{s \in \mathcal{T}} \frac{1}{N_s}
+\sum_{(i,t)\in\mathcal{V}_s}
+\!\left(\log \sum_{g,c}\exp a_{i,t,g,c}^{\,s}\right)^{\!2},
+\]
+where $a_{i,t,g,c}^{s}$ is the pre-softmax routing logit, $\mathcal{V}_s$ is the set of valid positions, and $N_s = |\mathcal{V}_s|$.
+
+\paragraph{Overall objective.}
+\[
+\mathcal{L} = \mathcal{L}_{\mathrm{CE}} + \lambda_{\mathrm{cons}}\,\mathcal{L}_{\mathrm{cons}} + \lambda_{z}\,\mathcal{L}_{z}.
+\]
+Together, route consistency and z-loss stabilize behavior-guided routing. We do not use load-balancing regularization in the main model, because RouteRec is intended to allow behavior-dependent expert concentration rather than enforce uniform expert usage.
+
+\section{Experiments}
+\label{sec:experiments}
+
+We organize the experiments around three questions. Does behavior-guided routing improve next-item prediction under a shared evaluation protocol? If it does, is the gain caused by behavioral cues rather than extra capacity? And if cues matter, does the learned routing actually follow the intended cue families? Appendix~\ref{app:architecture-validation} reports additional architecture and training ablations.
+
+\subsection{Experimental Setup}
+
+\paragraph{Datasets.}
+We evaluate on KuaiRec~\cite{gao2022kuairec}, Foursquare~\cite{yang2015foursquare}, LastFM~\cite{celma2010music}, Retail Rocket~\cite{retailrocket2015dataset}, Beauty~\cite{mcauley2015amazon}, and ML-1M~\cite{harper2015movielens}. These six datasets cover video, POI, music, browse, e-commerce, and movie domains, and they differ widely in session length and behavioral regularity. All datasets follow the same preprocessing protocol: interactions are sorted chronologically, grouped into sessions by inactivity threshold, filtered to remove short sessions and low-frequency items, and split 70\%/15\%/15\% by session time. The prediction task is next-item prediction on the last item of each held-out session. Full protocol details and processed statistics are in Appendix~\ref{app:data-details}.
+
+\paragraph{Metrics.}
+We report HR@$k$, NDCG@$k$, and MRR@$k$ at $k \in \{5, 10, 20\}$. At evaluation time, the candidate set is restricted to items observed in the training data; held-out targets that never appear in training are excluded from ranking~\cite{latifi2021sessionaware}. Primary metrics are HR@10, NDCG@10, and MRR@10.
+
+\paragraph{Baselines.}
+We compare against nine baselines.
+\textit{Conventional} — GRU4Rec~\cite{hidasi2016gru4rec}, SASRec~\cite{kang2018sasrec}, TiSASRec~\cite{li2020tisasrec}: recurrent and self-attention backbones that apply the same computation to every session.
+\textit{Representation-enhanced} — DuoRec~\cite{qiu2022duorec}, FEARec~\cite{du2023fearec}, BSARec~\cite{shin2024bsarec}: contrastive or frequency-aware extensions of the same shared-computation backbone.
+\textit{Side-info and MoE} — FDSA~\cite{zhang2019fdsa}, DIF-SR~\cite{xie2022difsr}, FAME~\cite{liu2025fame}: models that bring in side information or expert decomposition, and therefore provide the closest structural comparisons to RouteRec.
+All methods use the same processed data, optimizer family, and model-selection rule.
+
+\subsection{Overall Results}
+
+\begin{table*}[!t]
+  \caption{Recommendation performance of 10 different methods. Each method reports the run with the best validation performance under the shared selection rule. Lower Avg.~Rank is better.}
+  \label{tab:main-results}
+  \centering
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{ll*{9}{c}>{\columncolor{routerecgray}}c}
+    \toprule
+    Dataset & Metric & SASRec & GRU4Rec & TiSASRec & FEARec & DuoRec & BSARec & FAME & DIF-SR & FDSA & \textbf{RouteRec} \\
+    \midrule
+    \multirow{3}{*}{KuaiRec}
+      & HR@10   & 0.3072 & 0.2636 & 0.3160 & 0.3308 & \tblsecond{0.3811} & 0.3625 & 0.3783 & 0.3294 & 0.3686 & \tblbest{0.3857} \\
+      & NDCG@10 & 0.2620 & 0.2330 & 0.2705 & 0.2895 & \tblsecond{0.3590} & 0.3366 & 0.3529 & 0.3149 & 0.3268 & \tblbest{0.3605} \\
+      & MRR@10  & 0.2320 & 0.2236 & 0.1233 & 0.2559 & \tblsecond{0.3479} & 0.3231 & 0.3439 & 0.3104 & 0.3133 & \tblbest{0.3592} \\
+    \midrule
+    \multirow{3}{*}{Foursquare}
+      & HR@10   & 0.3003 & 0.2030 & 0.2863 & 0.3106 & \tblsecond{0.3157} & 0.2238 & 0.2554 & 0.2778 & 0.3066 & \tblbest{0.3201} \\
+      & NDCG@10 & 0.1895 & 0.1379 & 0.1853 & 0.1922 & 0.1981 & 0.1529 & 0.1686 & 0.1877 & \tblsecond{0.2014} & \tblbest{0.2048} \\
+      & MRR@10  & 0.1555 & 0.1177 & 0.1540 & 0.1556 & 0.1618 & 0.1314 & 0.1415 & 0.1599 & \tblsecond{0.1694} & \tblbest{0.1713} \\
+    \midrule
+    \multirow{3}{*}{LastFM}
+      & HR@10   & 0.4787 & 0.4485 & 0.4751 & 0.4504 & \tblsecond{0.5276} & 0.3919 & 0.4161 & 0.4471 & 0.4947 & \tblbest{0.5702} \\
+      & NDCG@10 & 0.4212 & 0.3938 & 0.4174 & 0.3912 & \tblsecond{0.4621} & 0.3252 & 0.3581 & 0.3792 & 0.4290 & \tblbest{0.5017} \\
+      & MRR@10  & 0.4032 & 0.3675 & 0.3993 & 0.3726 & \tblsecond{0.4414} & 0.3042 & 0.3399 & 0.3579 & 0.4084 & \tblbest{0.4803} \\
+    \midrule
+    \multirow{3}{*}{Retail Rocket}
+      & HR@10   & 0.5328 & 0.5192 & 0.5214 & \tblbest{0.5584} & 0.5513 & 0.5083 & 0.5123 & 0.5109 & 0.5439 & \tblsecond{0.5548} \\
+      & NDCG@10 & 0.3893 & 0.3826 & 0.3791 & \tblsecond{0.4154} & 0.4016 & 0.4008 & 0.4006 & \tblbest{0.4169} & 0.3879 & 0.4085 \\
+      & MRR@10  & 0.3441 & 0.3400 & 0.3343 & 0.3704 & 0.3545 & 0.3767 & \tblsecond{0.3786} & \tblbest{0.3865} & 0.3389 & 0.3630 \\
+    \midrule
+    \multirow{3}{*}{Beauty}
+      & HR@10   & 0.1252 & 0.0774 & \tblsecond{0.1306} & 0.0860 & 0.0831 & 0.0860 & 0.0860 & 0.0287 & 0.1203 & \tblbest{0.1519} \\
+      & NDCG@10 & 0.0710 & 0.0382 & 0.0841 & 0.0487 & 0.0536 & 0.0650 & 0.0529 & 0.0166 & \tblsecond{0.0853} & \tblbest{0.0901} \\
+      & MRR@10  & 0.0541 & 0.0267 & 0.0697 & 0.0373 & 0.0443 & 0.0592 & 0.0424 & 0.0128 & \tblsecond{0.0747} & \tblbest{0.0778} \\
+    \midrule
+    \multirow{3}{*}{ML-1M}
+      & HR@10   & 0.1461 & 0.1431 & 0.1545 & 0.1408 & 0.1338 & 0.1580 & 0.1557 & 0.1631 & \tblsecond{0.1640} & \tblbest{0.1659} \\
+      & NDCG@10 & 0.0744 & 0.0748 & 0.0806 & 0.0705 & 0.0665 & \tblbest{0.0864} & 0.0808 & \tblsecond{0.0860} & 0.0843 & \tblsecond{0.0860} \\
+      & MRR@10  & 0.0528 & 0.0543 & 0.0583 & 0.0492 & 0.0476 & \tblbest{0.0650} & 0.0589 & \tblsecond{0.0645} & 0.0601 & 0.0627 \\
+    \midrule
+    \multicolumn{2}{l}{\textbf{Avg.~Rank$\downarrow$}} & \textbf{5.94} & \textbf{8.43} & \textbf{6.46} & \textbf{6.06} & \textbf{4.69} & \textbf{6.00} & \textbf{6.19} & \textbf{5.74} & \textbf{3.87} & \textbf{1.63} \\
+    \bottomrule
+  \end{tabular}}
+\end{table*}
+
+Does behavior-guided routing improve recommendation quality under a fair comparison? Table~\ref{tab:main-results} answers yes. RouteRec achieves the best overall Avg.~Rank of 1.63, compared with 3.87 for the next-best baseline, FDSA. It also records the best score in 13 of the 18 dataset-metric cells: all three metrics on KuaiRec, Foursquare, LastFM, and Beauty, plus HR@10 on ML-1M.
+
+The gains are not uniform, which is important for interpreting what RouteRec is and is not doing. The clearest multi-metric improvement appears on LastFM. There, the next-best baseline reaches 0.5276 HR@10, 0.4621 NDCG@10, and 0.4414 MRR@10, while RouteRec improves these to 0.5702, 0.5017, and 0.4803. KuaiRec and Foursquare show smaller but consistent gains across all three metrics, while Beauty shows the largest improvement in hit rate (0.1519 vs.~0.1306) with smaller ranking gains. Retail Rocket and ML-1M remain competitive cases rather than clean wins, which suggests that behavior-guided routing adds the most when the interaction history contains enough variation to support differentiated expert paths. The next three subsections test that interpretation directly.
+
+\subsection{Cue Perturbation Analysis}
+\label{sec:cue-perturbation}
+
+Do behavioral cues actually drive inference once the model is trained? To test this, we corrupt the behavioral cues of a trained, frozen model at evaluation time while leaving all learned weights unchanged. We apply four corruption strategies: \textit{Zero cues} sets all cue vectors to zero; \textit{Shuffle cues} randomly permutes them across the batch; \textit{Global permute} permutes within each cue family independently; \textit{Role swap} exchanges cue vectors between two randomly chosen cue families (e.g., Memory $\leftrightarrow$ Popularity). Fig.~\ref{fig:cue-perturbation-main} reports MRR@10, with intact RouteRec as the reference.
+
+\begin{figure}[H]
+  \centering
+  \NewFig[width=\columnwidth]{fig_main_cue_perturb_legend.pdf}
+  \vspace{0.25em}
+  \subcaptionbox{KuaiRec}{%
+    \NewFig[width=0.485\columnwidth]{fig_main_cue_perturb_kuairec.pdf}%
+  }\hfill
+  \subcaptionbox{Foursquare}{%
+    \NewFig[width=0.485\columnwidth]{fig_main_cue_perturb_foursquare.pdf}%
+  }
+  \caption{Evaluation-time cue perturbation. Bars show MRR@10 of intact RouteRec and four cue-corruption strategies.}
+  \Description{MRR@10 under cue corruptions on KuaiRec and Foursquare.}
+  \label{fig:cue-perturbation-main}
+\end{figure}
+
+Every corruption lowers MRR@10, which means the trained model is using the cue signal rather than merely coexisting with it. On KuaiRec, zeroing the cues drops MRR@10 from 0.3525 to 0.2520 [-28.5\%], shuffling drops it to 0.2879 [-18.3\%], global permutation drops it to 0.2771 [-21.4\%], and role swap drops it to 0.2268 [-35.7\%]. Role swap is the most destructive variant because it preserves cue magnitude while breaking cue-family semantics. On Foursquare, the losses are smaller but still consistent, ranging from 0.1713 to 0.1663 [-2.9\%] or lower. The takeaway is direct: when the behavioral cue signal is corrupted, the computation path becomes worse and recommendation quality falls.
+
+\subsection{Capacity Control}
+\label{sec:capacity-control}
+
+If cue perturbation shows that cues matter, a separate question remains: are the gains still just a capacity effect? To control for this, we fix the total active-parameter budget to match RouteRec and train three variants on the same data: \textbf{SASRec} (slim base backbone), \textbf{SASRec-wide} (same parameter count, no routing), and \textbf{Hidden MoE} (same MoE structure, but routing on hidden states rather than behavioral cues).
+
+\begin{figure}[!tbp]
+  \centering
+  \NewFig[width=\columnwidth]{fig_main_capacity_legend.pdf}
+  \vspace{0.25em}
+  \subcaptionbox{KuaiRec}{%
+    \NewFig[width=0.485\columnwidth]{fig_main_capacity_kuairec.pdf}%
+  }\hfill
+  \subcaptionbox{Foursquare}{%
+    \NewFig[width=0.485\columnwidth]{fig_main_capacity_foursquare.pdf}%
+  }
+  \caption{Capacity-matched comparison in MRR@10. RouteRec, Hidden MoE, SASRec-wide, and SASRec share the same active-parameter budget.}
+  \Description{Bar plots on KuaiRec and Foursquare.}
+  \label{fig:capacity-control}
+\end{figure}
+
+Fig.~\ref{fig:capacity-control} shows that the answer is no. With the same active-parameter budget, RouteRec still outperforms both SASRec-wide and Hidden MoE on both datasets. On KuaiRec, MRR@10 rises from 0.3002 for SASRec-wide and 0.3463 for Hidden MoE to 0.3525 for RouteRec. On Foursquare, it rises from 0.1584 and 0.1661 to 0.1713. The comparison with SASRec-wide rules out a pure width effect, and the comparison with Hidden MoE shows that MoE alone is not enough when the router reads only backbone states. The gain comes from pairing conditional computation with a routing signal tied directly to observed behavior.
+
+\subsection{Routing Profiles}
+\label{sec:routing-profiles}
+
+The perturbation results show that cues are necessary for good performance. A separate question is whether the learned routing distribution actually reflects behavioral differences across sessions. We select four subsets from the KuaiRec test set based on extreme cue values: \textit{Memory-plus} (top-quartile repeat ratio), \textit{Focus-plus} (bottom-quartile category entropy), \textit{Tempo-plus} (top-quartile pace score), and \textit{Popularity-plus} (bottom-quartile item popularity). For each subset, we record the fraction of route mass assigned to each expert group, averaged across macro, mid, and micro scopes.
+
+\begin{figure}[!tbp]
+  \centering
+  \NewFig[width=\columnwidth]{fig_main_profile_legend.pdf}\\[2pt]
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \NewFig[width=\linewidth]{fig_main_profile_bar_repeat_heavy.pdf}
+    \caption{Repeat-heavy}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \NewFig[width=\linewidth]{fig_main_profile_bar_fast_tempo.pdf}
+    \caption{Fast-tempo}
+  \end{subfigure}\\[4pt]
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \NewFig[width=\linewidth]{fig_main_profile_bar_narrow_focus.pdf}
+    \caption{Narrow-focus}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \NewFig[width=\linewidth]{fig_main_profile_bar_broad_exposure.pdf}
+    \caption{Broad-popularity}
+  \end{subfigure}
+  \caption{Routing profiles for four behaviorally extreme subsets on KuaiRec. Bars show the stage-averaged route share per expert group; the matched family is highlighted and the dashed line marks the $25\%$ uniform baseline.}
+  \Description{Four bar charts of average family route shares, one per behavioral slice.}
+  \label{fig:routing-profiles}
+\end{figure}
+
+Fig.~\ref{fig:routing-profiles} suggests that the answer is yes. Repeat-heavy sessions allocate 33.5\% of route mass to Memory experts, fast-tempo sessions allocate 33.1\% to Tempo, narrow-focus sessions allocate 35.1\% to Focus, and broad-exposure sessions allocate 32.0\% to Exposure. Each matched family exceeds the $25\%$ uniform baseline by 7.0 to 10.1 percentage points. The distributions are not one-hot, which is expected because a session can simultaneously exhibit multiple behavioral patterns, but the matched family is the largest share in every slice. This is the specialization pattern RouteRec is designed to induce: different behavioral regimes activate different expert families. Further architecture validation appears in Appendix~\ref{app:architecture-validation}.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This paper asks a routing-design question for session-aware sequential recommendation: once conditional computation is available, what information from sessionized interaction history should decide the computation path? RouteRec answers that question with behavioral cues computed from observed interaction patterns and a routing path kept separate from the sequential backbone.
+
+Across six datasets, RouteRec achieves the best overall Avg.~Rank, cue perturbation shows that the gain depends on the behavioral signal, and routing-profile analysis shows that learned expert usage follows the intended cue families. Together, these results support a concrete design principle: in session-aware recommendation, behavior should guide expert allocation directly rather than only through hidden representations.
+
+Future work can extend the cue bank beyond sequence-derived summaries, study transfer of learned routing profiles across domains, and test the same behavior-guided routing principle on other recommendation backbones.
+
+
+\appendix
+
+\section*{Appendix}
+
+\section{Implementation Details}
+\label{app:method-details}
+
+\subsection{RouteRec Instantiation}
+
+Table~\ref{tab:appendix-main-setting} records the concrete RouteRec instantiation used in the main comparison. The goal is to make clear which structural choices are fixed across datasets and which capacity or optimization values are selected only from bounded search spaces (Appendix~\ref{app:data-details}).
+
+\begin{table}[!tbp]
+  \centering
+  \caption{RouteRec configuration summary.}
+  \label{tab:appendix-main-setting}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.07}
+  \begin{tabularx}{\columnwidth}{@{}L{0.31\columnwidth}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    Item & Setting \\
+    \midrule
+    Backbone layout & self-attn $\to$ macro block $\to$ mid block $\to$ self-attn $\to$ micro block \\
+    Routing granularity & Macro and mid: sequence-wise; micro: position-wise \\
+    Semantic groups & $G=4$: Tempo, Focus, Memory, Popularity \\
+    Experts & $C=3$ per group; $E=12$ total experts \\
+    Expert activation & Top-$3$ groups out of $4$; top-$2$ experts per selected group \\
+    Cue dimensionality & $16$ scalar cues per scope; $4$ cue families $\times$ $4$ summaries \\
+    History windows & $H=5$ sessions (macro); $w=5$ positions (micro) \\
+    Consistency pairs & One nearest non-self sample per scope in cue space \\
+    Missing signals & Use available histories; zero-fill grouping-dependent focus cues when grouping labels are absent \\
+    Auxiliary terms & Route consistency + z-loss; no load balancing \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Three implementation rules matter for reproducing the routing behavior. First, macro and mid cues are computed once per training example and broadcast over routed sequence positions, whereas micro cues are evaluated at the position level. Second, sparse top-$k$ masking is followed by renormalization within the active support, so route weights are compared only among selected experts. Third, all behavioral cues are computed only from observed prefix history and training-split statistics, so no held-out target information enters the routing path.
+
+\subsection{Cue Bank by Scope and Family}
+
+\begin{table}[!tbp]
+  \centering
+  \caption{Behavioral cue bank by scope and family. Each routing scope uses the same four cue families, but summarizes a different observation range.}
+  \label{tab:appendix-feature-families}
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \renewcommand{\arraystretch}{1.04}
+  \begin{tabularx}{\columnwidth}{@{}L{0.19\columnwidth}XXX@{}}
+    \toprule
+    Family & Macro & Mid & Micro \\
+    \midrule
+    Tempo & inter-session gap; mean pace; pace trend & interval mean/std; session age & last gap; local gap mean/std \\
+    Focus & group entropy; dominant mass; group shift & category entropy; top-1 mass; switch rate & immediate switch; suffix entropy/uniqueness \\
+    Memory & repeat intensity; item/group overlap; repeat trend & item uniqueness; repeat rate; longest run & reconsumption flag; suffix repeat/uniqueness \\
+    Popularity & mean popularity; spread; popularity trend & mean/std popularity; popularity drift & last-item popularity; suffix spread/entropy \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The cue bank is intentionally compact rather than exhaustive. The same four families appear at every scope, but each scope summarizes a different observation window: macro summarizes earlier sessions, mid summarizes the active-session prefix, and micro summarizes the most recent local suffix before prediction. This keeps the family semantics stable while still letting the router react at different temporal resolutions.
+
+\section{Dataset and Evaluation Protocol}
+\label{app:data-details}
+
+All experiments ran on NVIDIA RTX 3090 GPUs (24\,GB), one GPU per run.
+
+\subsection{Datasets and Preprocessing}
+
+The six datasets span a wide range of behavioral profiles, from short sparse e-commerce sessions (Beauty, Retail Rocket) to long music listening logs (LastFM). Table~\ref{tab:appendix-datasets} reports the processed statistics that define the scale of the task; cue-space diversity across datasets is visualized in Appendix~\ref{app:dataset-cue-diversity}.
+
+\begin{table}[!tbp]
+  \caption{Processed dataset statistics for behavior cues.}
+  \label{tab:appendix-datasets}
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.6pt}
+  \renewcommand{\arraystretch}{1.06}
+  \begin{tabularx}{\columnwidth}{@{}lL{0.15\columnwidth}YYYY@{}}
+    \toprule
+    Dataset & Domain & \makecell{Inter.\\(M)} & \makecell{Sess.\\(K)} & \makecell{Items\\(K)} & \makecell{Avg.\\len.} \\
+    \midrule
+    KuaiRec & Video & 3.86 & 209.3 & 8.6 & 18.5 \\
+    Foursquare & POI & 0.14 & 25.4 & 26.5 & 5.4 \\
+    LastFM & Music & 15.75 & 603.0 & 547.9 & 26.1 \\
+    Retail Rocket & Browse & 0.79 & 153.1 & 80.9 & 5.2 \\
+    Beauty & E-com. & 0.03 & 4.2 & 3.5 & 7.1 \\
+    ML-1M & Movie & 0.58 & 14.5 & 3.5 & 39.6 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Session construction and split strategy can materially affect offline results~\cite{ji2023leakage,gusak2025timesplit}. All datasets follow the same protocol: sort interactions chronologically, reconstruct sessions using an inactivity threshold, iteratively prune sessions shorter than 5 and items with fewer than 3 occurrences, re-sort sessions by start time, assign the earliest 70\% to training, and divide the held-out tail into validation and test in chronological order.
+
+For evaluation, we restrict the candidate set to items observed in the training split. If a validation or test target item does not appear in training, that target is excluded from ranking. This avoids evaluating recommendations for items whose embeddings were never updated during training.~\cite{latifi2021sessionaware,li2017narm,wu2019srgnn}. RouteRec's behavioral cues are deterministic summaries derived from the same observed histories used for training.
+
+\subsection{Behavioral Cue Diversity}
+\label{app:dataset-cue-diversity}
+
+To visualize the behavioral routing demand that motivates behavior-guided routing, we project session-level cue vectors into the first two principal components for each of the four families. Features are IQR-standardized and log-transformed where appropriate; missing values are median-imputed; up to 750 sessions per dataset are sampled.
+
+\begin{figure}[H]
+  \centering
+  \NewFig[width=0.55\columnwidth]{fig_app_dataset_family_pca_legend.pdf}
+  \vspace{0.3em}\\
+  \NewFig[width=\columnwidth]{fig_app_dataset_family_pca.pdf}
+  \caption{Cue-space diversity across six datasets ($2\times2$ PCA grid, one panel per family). Diamonds mark per-dataset medians.}
+  \Description{PCA scatter for four cue families.}
+  \label{fig:dataset-cue-diversity}
+\end{figure}
+
+Datasets occupy clearly distinct regions in cue PCA space. KuaiRec and LastFM show the most separated cluster structure, which is consistent with their longer sessions and richer interaction histories. Beauty and ML-1M cluster more tightly near the origin, where sessions are shorter and cue variation is more limited. The figure does not by itself prove why one model wins, but it shows that the behavioral evidence available to the router is not uniform across datasets.
+
+\subsection{Model Selection and Tuning}
+
+Every model is tuned within a predefined bounded search space: learning rate sampled log-uniformly over a dataset-specific interval, with all other hyperparameters drawn from small candidate sets fixed before the comparison. The reported result is the test performance of the configuration that maximizes the mean of all nine validation metrics~\cite{latifi2021sessionaware,latifi2022seqstudy,galuzzi2020bayesopt}. Table~\ref{tab:appendix-search-space} summarizes the search-space structure rather than every selected value so that the comparison remains auditable without turning the appendix into a run log.
+
+\begin{table}[!tbp]
+  \centering
+  \caption{Bounded model-selection search spaces.}
+  \label{tab:appendix-search-space}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.07}
+  \begin{tabularx}{\columnwidth}{@{}L{0.30\columnwidth}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    Component & Tuned controls \\
+    \midrule
+    Shared optimization & Learning rate, weight decay, maximum history length, hidden width, inner width, dropout \\
+    Sequential backbone & Number of layers, attention heads, attention dropout, sequence length \\
+    Baseline-specific & Time buckets, contrastive temperature/weights, attribute width, fusion type, expert count where applicable \\
+    RouteRec-specific & Expert scale, router width, routing dropout, cue-bank size, $\lambda_{\mathrm{cons}}$, $\lambda_z$ \\
+    Selection rule & Best mean validation score over HR, NDCG, and MRR at $k\in\{5,10,20\}$ \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Architecture Design Validation}
+\label{app:architecture-validation}
+
+The main experiments establish that RouteRec works and that its gains depend on behavioral cues. This section asks which parts of the routing design matter most once that premise is established: temporal scope granularity, routing organization, training-time cue alignment, and auxiliary objectives. All experiments use KuaiRec and Foursquare.
+
+\subsection{Temporal Scope and Routing Organization}
+\label{sec:temporal-scope-routing-design}
+
+Do three temporal scopes and a hierarchical organization matter once routing is available? To answer this, we test both choices on KuaiRec. For temporal scopes, we compare the full 3-scope design against the best 2-scope pair and single-scope routing. For routing organization, we compare hierarchical sparse (ours), hierarchical dense, flat dense, and flat sparse.
+
+\begin{figure}[!tbp]
+  \centering
+  \subcaptionbox{Temporal scopes}{%
+    \begin{minipage}[t]{0.485\columnwidth}
+      \centering
+      \NewFig[width=\linewidth]{fig_app_scope_temporal_legend.pdf}
+      \vspace{0.2em}
+      \NewFig[width=\linewidth]{fig_app_scope_temporal.pdf}
+    \end{minipage}%
+  }\hfill
+  \subcaptionbox{Routing organization}{%
+    \begin{minipage}[t]{0.485\columnwidth}
+      \centering
+      \NewFig[width=\linewidth]{fig_app_scope_org_legend.pdf}
+      \vspace{0.2em}
+      \NewFig[width=\linewidth]{fig_app_scope_org.pdf}
+    \end{minipage}%
+  }
+  \caption{Temporal scope and routing-organization ablations on KuaiRec. NDCG@10 bars; HR@10 line.}
+  \Description{Dual-axis panels for scope and organization variants.}
+  \label{fig:stage-structure-panels-main}
+\end{figure}
+
+Fig.~\ref{fig:stage-structure-panels-main} shows that collapsing scope granularity consistently hurts. Moving from the full 3-scope design to 2 scopes lowers NDCG@10/HR@10 from 0.3503/0.3699 to 0.3430/0.3612, and a single scope drops further to 0.3376/0.3561. The routing-organization comparison is more specific: both hierarchical variants outperform both flat variants, and hierarchical sparse is best overall at 0.3503/0.3699. Hierarchical dense reaches 0.3455/0.3645, while flat dense and flat sparse drop to 0.3425/0.3620 and 0.3385/0.3580. This pattern suggests that hierarchy is the main structural ingredient, and sparse selection provides the final gain once that hierarchy is present.
+
+\subsection{Train-Time Routing Sources}
+\label{app:train-perturb}
+
+The eval-time perturbation in §\ref{sec:cue-perturbation} shows that a trained model depends on cues at inference. A separate question is whether behavioral alignment during training is also necessary. We train five variants: \textit{Full} (ours) uses both cue encoder and hidden state; \textit{Feature only} uses only the cue encoder; \textit{Hidden only} uses only the hidden state; \textit{Train shuffle} randomly reassigns cues at every training step; \textit{Train zero} zeros all cues during training.
+
+\begin{figure}[!tbp]
+  \centering
+  \NewFig[width=\columnwidth]{fig_app_train_perturb_legend.pdf}
+  \vspace{0.25em}
+  \subcaptionbox{KuaiRec}{%
+    \NewFig[width=0.485\columnwidth]{fig_app_train_perturb_kuairec.pdf}%
+  }\hfill
+  \subcaptionbox{Foursquare}{%
+    \NewFig[width=0.485\columnwidth]{fig_app_train_perturb_foursquare.pdf}%
+  }
+  \caption{Train-time routing-source ablation on KuaiRec and Foursquare in MRR@10.}
+  \Description{Bar plots on KuaiRec and Foursquare.}
+  \label{fig:appendix-train-perturb}
+\end{figure}
+
+Behavioral cues carry most of the routing signal, but stable cue semantics during training still matter. On KuaiRec, \textit{Feature only} nearly matches the full model (0.3590 vs.~0.3592), while \textit{Hidden only} drops to 0.3563. On Foursquare, both simplified variants lose more, with \textit{Feature only} at 0.1681 and \textit{Hidden only} at 0.1661 versus 0.1713 for the full model. The largest damage comes from breaking cue semantics during training: \textit{Train shuffle} falls to 0.3439 and 0.1632, and \textit{Train zero} falls to 0.3488 and 0.1618. The takeaway is that the router does not just need additional inputs; it needs behaviorally meaningful inputs that remain consistent enough to form cue-to-expert associations.
+
+\subsection{Core Stage Ablation}
+\label{app:core-stage}
+
+We test how much each routed block contributes by removing it one at a time, and compare against replacing all routed FFNs with dense FFNs. MRR@10 is reported on both datasets.
+
+\begin{figure}[!tbp]
+  \centering
+  \NewFig[width=\columnwidth]{fig_app_core_stage_legend.pdf}
+  \vspace{0.25em}
+  \subcaptionbox{KuaiRec}{%
+    \NewFig[width=0.485\columnwidth]{fig_app_core_stage_kuairec.pdf}%
+  }\hfill
+  \subcaptionbox{Foursquare}{%
+    \NewFig[width=0.485\columnwidth]{fig_app_core_stage_foursquare.pdf}%
+  }
+  \caption{Core stage ablation in MRR@10. Each scope is removed individually; Dense FFN replaces all routed FFNs.}
+  \Description{Bar plots on KuaiRec and Foursquare.}
+  \label{fig:appendix-core-stage}
+\end{figure}
+
+The contribution of each routed block is asymmetric rather than uniform. On KuaiRec, removing the macro block slightly improves MRR@10 from 0.3592 to 0.3638, whereas removing the mid or micro block lowers it to 0.3496 and 0.3388. On Foursquare, removing any block hurts, with no-macro/no-mid/no-micro at 0.1616/0.1586/0.1606 versus 0.1661 for the full model. In both datasets, replacing all routed FFNs with dense FFNs is far worse at 0.2328 and 0.1550. Combined with Fig.~\ref{fig:stage-structure-panels-main}, this suggests that scope diversity is beneficial overall, but the marginal value of the macro routed block is dataset-dependent, whereas mid/micro routing and routed FFNs themselves are consistently important.
+
+\subsection{Auxiliary Loss Sensitivity}
+\label{app:aux-loss}
+
+RouteRec uses route-consistency loss and z-loss but not a load-balancing term. We check that this main objective is well-justified by removing each active term, adding load balancing, and turning all auxiliaries off: \textit{No consistency}, \textit{No z-loss}, \textit{Add balance}, and \textit{All aux off}.
+
+\begin{figure}[!tbp]
+  \centering
+  \NewFig[width=\columnwidth]{fig_app_aux_loss_legend.pdf}
+  \vspace{0.25em}
+  \subcaptionbox{KuaiRec}{%
+    \NewFig[width=0.485\columnwidth]{fig_app_aux_loss_kuairec.pdf}%
+  }\hfill
+  \subcaptionbox{Foursquare}{%
+    \NewFig[width=0.485\columnwidth]{fig_app_aux_loss_foursquare.pdf}%
+  }
+  \caption{Auxiliary-loss sensitivity on KuaiRec and Foursquare in MRR@10. Active terms are removed individually, load balancing is added as an extra variant, and all auxiliaries are turned off.}
+  \Description{Bar plots on KuaiRec and Foursquare.}
+  \label{fig:appendix-aux-loss}
+\end{figure}
+
+The final objective used in RouteRec is also the best empirical choice. On KuaiRec, adding load balancing lowers MRR@10 from 0.3592 to 0.3549 [-1.2\%], removing consistency lowers it to 0.3473 [-3.3\%], removing z-loss lowers it to 0.3517 [-2.1\%], and turning all auxiliaries off lowers it to 0.3387 [-5.7\%]. Foursquare shows the same ordering with smaller drops: 0.1653 [-0.5\%], 0.1635 [-1.6\%], 0.1646 [-0.9\%], and 0.1615 [-2.8\%] versus 0.1661 for the main model. This ordering explains why the final model does not use balance loss: Route consistency supplies the main routing constraint, z-loss adds stability, and explicit balancing works against the intended specialization of behaviorally distinct sessions.
+
+\clearpage
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+
+\end{document}

@@ -1,0 +1,132 @@
+Desk Rejection Assessment:
+Paper Length
+Pass ✅.
+
+Topic Compatibility
+Pass ✅ — The paper targets sequential recommendation with mixture-of-experts routing, directly within KDD’s core areas of data mining, recommender systems, and machine learning.
+
+Minimum Quality
+Pass ✅ — The submission contains Abstract, Introduction, Problem Definition + Related Work, Method (with equations and architecture), Experiments (overall results, analyses, ablations), and Conclusion. The paper is in English and includes quantitative results.
+
+Prompt Injection and Hidden Manipulation Detection
+Pass ✅ — No signs of hidden prompts or reviewer-manipulating instructions were detected.
+
+Expected Review Outcome:
+Paper Summary
+The paper proposes RouteRec, a sequential recommender that uses behavior-guided sparse routing to select expert paths in a SASRec backbone. It builds compact “cue families” from sessionized histories — Tempo, Focus, Memory, and Popularity — and applies hierarchical sparse routing at macro, mid, and micro scopes. Across six datasets and nine baselines, RouteRec reports the best average rank; analyses (routing profiles, cue perturbation, capacity control, and ablations) argue that routing decisions meaningfully exploit the constructed cues.
+
+Paper Strengths
+Clear central design point: what should guide MoE routing in session-aware sequential recommendation. The work grounds routing in deterministic, inference-available behavioral cues rather than hidden states or task labels.
+Architecture is easy to follow in Figure 3: cue construction by scope on the left, routed SASRec blocks in the middle, and hierarchical sparse router on the right. This figure clarifies where and how cue vectors enter the routing control path and how family-level then within-family selection proceeds.
+Thorough empirical suite covering six datasets (Table 5), nine baselines, and three primary metrics at k in {5,10,20}, summarized in Table 2. The paper also explores capacity-matched comparisons (Figure 6) to separate gains from raw parameter count.
+Sensible analyses link claimed mechanism to observations:
+Routing-profile alignment in Figure 4 shows that behaviorally selected test slices (e.g., repeat-heavy, fast-tempo) allocate more route mass to the matched expert families, beyond a 25% uniform split; this supports the key claim that cues guide routing in a behavior-aware manner.
+Cue-perturbation tests in Figure 5 show consistent performance drops when cue semantics are broken, particularly with “Role swap,” supporting the assertion that family semantics matter, not just magnitudes.
+Design ablations in Figure 8 and stage ablations in Figure 9 indicate that three routing scopes and hierarchical organization by cue families are both important; the results provide actionable insight into which architectural components carry most benefit.
+Auxiliary loss sensitivity in Figure 10 demonstrates that route-consistency regularization is particularly impactful; the choice to forgo load balancing is justified empirically.
+Table 1 provides concrete examples of cues per scope, giving readers a practical sense of how to build behavior signals without domain labels.
+Capacity-control setup (Table 7 and Figure 6) is careful, matching “active” non-item parameters for RouteRec, Hidden MoE, and SASRec-wide; this mitigates the “just more parameters” concern.
+Paper Weaknesses
+Notation and equation inconsistencies that hinder technical clarity:
+
+Section 3.4 defines the two-level distribution as π_{t,g,c}^{(s)} = p_{t,g}^{(s)} s_{t,g,c}^{(s)}, but the text around Page 5 references r_{t,g,e}^{(s)} as the within-group weight. It is unclear whether c and e index the same entity. Please standardize notation and clearly define all indices once.
+The “Route consistency” loss (Page 5) appears introduced twice, with an errant equation marker “(0)” that seems unrelated. Additionally, the text alternates between r and s in router weights. This can be fixed by consolidating the loss definition in a single equation, consistently referencing cue-space nearest neighbors.
+The z-loss formula on Page 5 includes “sum over θ^T” and a_{i,t,g,e}^{s}; the notation “θ^T” is undefined there and the dimensionality of a_{i,t,g,e}^{s} is not explicit. Please rewrite this equation and define its indices and normalization clearly.
+Missing or under-discussed recent MoE-based sequential recommendation baselines closely related to the proposed idea of behavior-aware routing:
+
+The paper includes FAME (WSDM’25) but omits several directly relevant MoE SR works (see the “Potentially Missing Related Work” section). Some of these use domain-agnostic routing signals and would be strong baselines or at least require discussion. This omission limits the strength of the empirical claim that RouteRec provides the best design for routing in SR.
+Ambiguity around fairness of evaluation and potential metric inflation:
+
+The evaluation protocol (Section 4.1) excludes held-out targets unseen during training from ranking and restricts candidates to items in training. While commonplace, this can inflate absolute scores, particularly on sparse domains. Although the same rule applies to all methods, please quantify how many targets are dropped per dataset and report sensitivity to including unseen targets in a separate analysis. This context would help future practitioners interpret absolute gains.
+Hyperparameter selection rule may bias comparisons:
+
+Model selection uses “the mean of all nine validation metrics,” rather than choosing a primary metric for selection and reporting. This can advantage methods that trade off differently across metrics. Please report results when selecting on a single primary metric such as NDCG@10 and add confidence intervals across seeds.
+Incomplete resource reporting and cost-benefit discussion:
+
+There is no training-time and inference-time overhead analysis or router routing FLOPs/session-time comparison against SASRec-wide and Hidden MoE. Since multi-scope routing with top-k selection adds overhead, practice-minded readers need efficiency curves versus quality (e.g., MRR@10 vs. wall-clock, memory usage). This is important for KDD’s applied readership.
+Limited exploration of routing hyperparameters and cue bank sensitivity:
+
+Top-k selections are fixed in Table 3; ablations vary design broadly (Figure 8) but do not isolate the effect of k at the group and expert levels. Similarly, the number of cues per family or the importance of each cue (Table 4) is not dissected. A per-family or per-cue ablation on at least one dataset would help understand robustness and what matters in practice.
+Some anomalies in Table 2 suggest possible typos or data glitches:
+
+On KuaiRec, TiSASRec MRR@10 is 0.1233, far from its NDCG@10 of 0.2705 and inconsistent with the behavior of other models; please double check and, if correct, explain why. Also, for Retail Rocket, MRR@10 for BSARec and FAME appear unusually higher than their NDCG@10 relative ordering; consider adding standard deviations or significance tests to contextualize variability.
+Generalization beyond SASRec and scope placement:
+
+The approach is tightly coupled to a specific “self-attn → macro → mid → self-attn → micro” layout (Figure 3). While SIGMA/Mamba, BERT4Rec, and graph-based backbones are cited, there is no experiment on any of these to support claims of portability. Adding a second backbone would strengthen the “routing principle” claim.
+Dataset construction choices may influence difficulty and cue separability:
+
+Sessions are formed by inactivity thresholds, with iterative pruning of short sessions and rare items (Table 5 and B.1). Since the main claim rests on behavior diversity, please report how results vary across different inactivity thresholds or minimal session lengths. Figure 11 gives useful PCA projections of cue diversity, but controlled variants of preprocessing would verify stability of gains to session construction.
+Theoretical framing is minimal:
+
+The paper argues pragmatically for behavior-guided routing, but offers little formal discussion of why certain cues should guide the computation path or when this guidance might be misleading (e.g., cue drift, popularity shocks). A short theoretical or counterexample-based analysis would anchor the empirical story.
+Reproducibility gaps still remain despite useful appendices:
+Although Appendix A/B list configurations and search ranges, there are no per-dataset final hyperparameter settings, random seeds, or code-level details for cue aggregation (e.g., exact formulas for “pace trend,” “suffix entropy/uniqueness”). The promise of a code repo is helpful, but the paper text itself should be sufficient; please add a concise definition table of all cues, their precise formulas, and normalizations.
+Figure- and Table-specific observations that materially bear on claims:
+
+Figure 3 is effective in clarifying the three-scope design and where routing is applied. It supports the architectural claim that cues are computed from different windows and routed independently, but the paper should explicitly quantify where gradients from each routed block propagate relative to self-attention layers to avoid ambiguity.
+Figure 4’s four bar charts directly back the main hypothesis that cue-identified slices shift route mass toward matched expert families. Consider adding standard error bars over multiple random seeds to show stability of these routing profiles.
+Figure 5 shows that swapping family roles yields the largest MRR@10 drop, implying that the family identity matters. It would be constructive to include a control where intra-family cue magnitudes are rescaled to test scale vs. semantics explicitly.
+Figure 6 is crucial: RouteRec beats SASRec-wide and Hidden MoE under matched active parameter budgets. Please add a third dataset beyond KuaiRec and Foursquare here if possible, and also include HR@10 or NDCG@10 for completeness, since the main table reports multiple metrics.
+Table 2 is central to the efficacy claim; however, the lack of confidence intervals or pairwise significance leaves uncertainty in competitive regimes (Retail Rocket and ML-1M). Confidence intervals or a sign-test across seeds would improve credibility.
+Potentially Missing Related Work
+Liu et al., “Hyperbolic-Enhanced Mixture-of-Experts Mamba for Sequential Recommendation,” 2026 — Directly integrates MoE with advanced sequence models for SR. Should be discussed in Section 2.3 and compared empirically if feasible; at minimum, analyze routing criteria differences relative to behavior-guided cues.
+
+Pan et al., “Revisiting scalable sequential recommendation with Multi-Embedding Approach and Mixture-of-Experts,” 2025 — Fuxi-MME combines multiple embeddings with MoE specialization. Add to Section 2.3 and discuss how RouteRec’s cue-driven routing compares to their specialization mechanism; consider as a baseline or a strong ablation reference.
+
+Liu et al., “Facet-Aware Multi-Head Mixture-of-Experts Model with Text-Enhanced Pre-training for Sequential Recommendation,” 2026 — Extends FAME with text-enhanced pretraining; though you cite FAME (WSDM’25), this follow-up should be mentioned in Section 2.3 to delineate the role of additional side signals vs. RouteRec’s label-free behavioral cues.
+
+Pan et al., “Frequency-Augmented Mixture-of-Heterogeneous-Experts Framework for Sequential Recommendation,” 2025 — Uses frequency components of behavior and heterogeneous expert types with a custom router. This is very relevant to RouteRec’s “what should guide routing” question and should be added to Section 2.4 and discussed in contrast to your tempo/focus/memory/popularity cues; it is also a strong candidate baseline.
+
+Frequency-Augmented Mixture-of-Heterogeneous-Experts (alternate venue/indexing), 2025 — Same core method presented elsewhere. Ensure at least one canonical citation is included and compare/position in Section 2.4 and around Figure 8 where routing organization is discussed.
+
+Questions and Suggestions for Rebuttal
+Please fix the notation issues in Section 3.4 and Page 5: clarify whether c and e are the same index, and rewrite the route-consistency and z-loss equations with unambiguous definitions and index sets. Provide a self-contained list of symbols.
+
+Table 2 anomalies: confirm the KuaiRec TiSASRec MRR@10 = 0.1233 and explain the discrepancy with NDCG@10 = 0.2705. If this is a typo or bug, provide corrected numbers and their impact on average ranks.
+
+Provide confidence intervals or standard deviations for Table 2 and for the bars in Figures 4, 5, 6, 7, 8, 9, and 10. Also report per-seed results in the supplement.
+
+Add a cost analysis: training time, inference latency, and memory footprint for RouteRec, SASRec-wide, and Hidden MoE on at least two datasets. Include FLOP estimates for routed blocks.
+
+Sensitivity to routing hyperparameters: report an ablation over group top-k and expert top-k, and show robustness of performance to these values.
+
+Cue definitions: include an explicit table with precise formulas and normalizations for all cues in Table 4, including pace trend, suffix entropy/uniqueness, popularity drift, etc., so that the method is fully reproducible from the paper.
+
+Data handling: report the fraction of validation/test targets removed due to being unseen in training for each dataset, and add a sensitivity run that keeps unseen targets in the denominator (with embeddings initialized) to quantify any inflation effect.
+
+Broader baselines: if feasible, include at least one of the missing MoE SR methods from the related work list as a baseline, or provide a principled argument (e.g., incompatible modalities) and perform a re-implementation-lite variant to compare routers.
+
+Portability: add results for one additional backbone (e.g., BERT4Rec or a Mamba/S4D-like state-space model) to support the claim that the behavior-guided routing principle is broadly usable, not SASRec-specific.
+
+Scope-specific gradient flow: clarify in Section 3.3 how gradients traverse the macro/mid/micro routers relative to attention blocks, and whether there is any stop-gradient or EMA used in cue computation.
+
+Relevance
+4 High - Broad interest to the KDD community. The work targets widely studied SR and conditional computation, with pragmatic design and analysis.
+
+Novelty
+📊
+See how you rank ↑
+3 Moderate - New and interesting. The core insight of behavior-guided routing via compact, deterministic cue families is interesting and practically usable, though MoE in SR is active and several closely related works exist and are currently missing from the comparison.
+
+Technical Quality
+📊
+See how you rank ↑
+3 Moderate: Sound methodology and reliable results. The empirical suite is solid and includes several thoughtful analyses; however, notation issues, missing recent MoE baselines, cost reporting, and sensitivity analyses temper confidence.
+
+Presentation
+3 Moderate: Generally clear and organized. Figures and tables are helpful, especially Figures 3–6 and 8–10, but equation and notation inconsistencies need correction and final cue definitions should be consolidated.
+
+Reproducibility
+3 Moderate: Clear description, minor effort required. Appendices A/B and Table 6/7 help, but exact cue formulas, per-dataset hyperparameters, and code-independent details are still needed in the paper.
+
+Reviewer Confidence
+4 High - Expert with deep understanding.
+
+Ethics Review Flag
+No.
+
+Ethics Review Description
+N/A.
+
+GenAI Content Analysis:
+Partial/Moderate. The paper shows several traits sometimes associated with LLM assistance: highly uniform phrasing, recurring section structures with consistent rhetorical patterns (e.g., “We first… We next… Finally, we…” in Sections 4.2–4.6), and a few template-like equation placements with mismatched symbols (Page 5 route-consistency and z-loss, and Page 3–5 router indices) that suggest surface-level edits without full cross-checking. The writing is otherwise coherent and technical, so if LLMs were used, human authors likely curated and integrated the output.
